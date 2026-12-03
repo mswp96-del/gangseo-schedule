@@ -132,6 +132,14 @@ body.exporting .block span{font-size:12px}
 body.printview .daytray{display:none}
 .h-day.sel{background:var(--drop);box-shadow:inset 0 -3px 0 var(--accent)}
 body.printview .bulk{display:none!important}
+.lockbtn.on{background:#B4232A;border-color:#B4232A;color:#fff;font-weight:700}
+.lockbar{background:color-mix(in srgb,#B4232A 12%,var(--surface));border:1px solid #B4232A;color:var(--ink);border-radius:8px;padding:9px 14px;font-size:13.5px}
+.lockbar b{color:#B4232A}
+body.locked .block{cursor:default}
+body.locked .x,body.locked .trash,body.locked .together,body.locked .bulk,body.locked #undo,body.locked #save,body.locked .daytray{display:none!important}
+body.locked .lower>.panel:nth-child(2){display:none}
+body.locked .lower{grid-template-columns:1fr}
+@media print{.lockbar,.lockbtn{display:none!important}}
 .sync{display:inline-flex;align-items:center;gap:6px}.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}.dot.ok{background:#3C9A4A}.dot.busy{background:#D9A400}.dot.err{background:var(--warn)}
 </style></head><body>
 <div id="app"></div>
@@ -163,7 +171,8 @@ function clashes(){const map={},bad=new Set();state.blocks.forEach(b=>{if(b.date
 const app=document.getElementById('app');
 app.innerHTML=`
 <header><div><h1>2026 학년말 진로·자기성장 일정판</h1><p class="sub">세로는 교시, 가로는 요일별 1·2·3학년입니다. 블록을 끌어 원하는 학년·교시 칸에 놓으세요.</p></div>
-<div class="tools"><span class="sync"><i class="dot" id="dot"></i><span class="status" id="status" aria-live="polite"></span></span><a class="btn" id="album" href="https://photos.app.goo.gl/gStJMBnc4YzRtoyW6" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;background:#E8743B;border-color:#E8743B;color:#fff;font-weight:700" title="학년말 진로·자기성장 교육과정 활동 사진 (구글 포토)">사진 앨범</a><button class="btn" id="undo" disabled>되돌리기</button><button class="btn" id="copy">일정 목록 복사</button><button class="btn" id="print">인쇄</button><button class="btn" id="pdflink">PDF 저장</button><button class="btn" id="hwpx">HWPX 저장</button><button class="btn" id="reload" title="다른 선생님이 고친 내용을 바로 불러옵니다">새로고침</button><button class="btn primary" id="save" disabled>저장</button></div></header>
+<div class="tools"><span class="sync"><i class="dot" id="dot"></i><span class="status" id="status" aria-live="polite"></span></span><a class="btn" id="album" href="https://photos.app.goo.gl/gStJMBnc4YzRtoyW6" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;background:#E8743B;border-color:#E8743B;color:#fff;font-weight:700" title="학년말 진로·자기성장 교육과정 활동 사진 (구글 포토)">사진 앨범</a><button class="btn lockbtn" id="lock" type="button">일정 잠금</button><button class="btn" id="undo" disabled>되돌리기</button><button class="btn" id="copy">일정 목록 복사</button><button class="btn" id="print">인쇄</button><button class="btn" id="pdflink">PDF 저장</button><button class="btn" id="hwpx">HWPX 저장</button><button class="btn" id="reload" title="다른 선생님이 고친 내용을 바로 불러옵니다">새로고침</button><button class="btn primary" id="save" disabled>저장</button></div></header>
+<div class="lockbar" id="lockbar" hidden><b>확정된 일정입니다.</b> 잠금을 풀기 전까지는 블록을 옮기거나 고칠 수 없어요. <span id="lockinfo"></span></div>
 <div class="bar"><span><i style="background:var(--exp)"></i>체험</span><span><i style="background:var(--lec)"></i>강의</span><span><i style="background:var(--etc)"></i>검사·기타</span><span><i style="background:var(--surface);border:2px solid var(--warn)"></i>교시 겹침·휴일</span><span id="clash" style="color:var(--warn);font-weight:600"></span>
 <label class="together"><input type="checkbox" id="together"> 같은 날 같은 프로그램은 학년 함께 옮기기</label><span class="bulk"><select id="bulkDate" aria-label="보관함으로 보낼 날짜"></select><button class="btn" id="bulkTray" type="button">모두 보관함으로</button><button class="btn" id="allTray" type="button">전체 보관함으로</button></span><span class="totals" id="totals" title="날짜에 배치된 블록의 교시 수 합계"></span></div>
 <div class="weeks" id="weeks" role="tablist" aria-label="주차"></div>
@@ -185,7 +194,7 @@ app.innerHTML=`
 </div></div>`;
 const $=id=>document.getElementById(id);
 function setStatus(t,err){const s=$('status');s.textContent=t;s.classList.toggle('err',!!err)}
-function commit(mut){history.push(JSON.stringify(state));if(history.length>60)history.shift();mut();changed()}
+function commit(mut){if(LOCKED){setStatus('잠긴 일정입니다. 고치려면 [잠금 해제]를 누르세요',true);return}history.push(JSON.stringify(state));if(history.length>60)history.shift();mut();changed()}
 function changed(){dirty=true;$('undo').disabled=!history.length;$('save').disabled=false;setStatus('저장 대기 중…');render();schedulePush()}
 
 function blockEl(b,bad,inGrid){const d=document.createElement('div');d.className='block '+b.type+(bad.has(b.id)?' clash':'');d.dataset.id=b.id;d.tabIndex=0;
@@ -231,7 +240,7 @@ document.addEventListener('click',e=>{const x=e.target.closest('.x');if(x){e.sto
 /* ---- drag ---- */
 let drag=null,wkTimer=null;
 function clearOver(){document.querySelectorAll('.over,.overspan').forEach(x=>x.classList.remove('over','overspan'))}
-document.addEventListener('pointerdown',e=>{if(e.target.closest('.x'))return;const el=e.target.closest('.block');if(!el||e.button>0)return;
+document.addEventListener('pointerdown',e=>{if(LOCKED)return;if(e.target.closest('.x'))return;const el=e.target.closest('.block');if(!el||e.button>0)return;
   drag={el,id:el.dataset.id,x:e.clientX,y:e.clientY,started:false,target:null};el.setPointerCapture(e.pointerId)});
 document.addEventListener('pointermove',e=>{if(!drag)return;
   if(!drag.started){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return;drag.started=true;
@@ -277,7 +286,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&
 
 /* ---- editor ---- */
 let editing=null,delArm=false;
-function openEditor(id){const b=state.blocks.find(x=>x.id===id);if(!b)return;editing=id;delArm=false;$('eDel').textContent='삭제';
+function openEditor(id){if(LOCKED)return;const b=state.blocks.find(x=>x.id===id);if(!b)return;editing=id;delArm=false;$('eDel').textContent='삭제';
   $('eTitle').textContent=(b.date?label(b.date):'보관함')+` · ${b.grade}학년`;
   $('eName').value=b.name;$('ePeriod').value=b.period||'';$('eType').value=b.type;$('ePlace').value=b.place||'';$('editor').hidden=false;$('eName').focus()}
 $('eClose').onclick=()=>{$('editor').hidden=true};
@@ -292,7 +301,7 @@ $('add').onclick=()=>{const n=$('nName').value.trim();if(!n){$('nName').focus();
   let p=$('nPeriod').value.trim();const r=range(p);p=r?pstr(Math.max(1,r[0]),Math.min(MAXP,r[1])):'1~2교시';
   commit(()=>{gs.forEach((g,i)=>state.blocks.push({id:'b'+Date.now().toString(36)+i,name:n,type:$('nType').value,grade:g,date:null,period:p,place:''}))});
   $('nName').value='';$('nPeriod').value=''};
-$('undo').onclick=()=>{if(!history.length)return;state=JSON.parse(history.pop());changed()};
+$('undo').onclick=()=>{if(LOCKED)return;if(!history.length)return;state=JSON.parse(history.pop());changed()};
 
 $('copy').onclick=async()=>{const groups={};state.blocks.filter(b=>b.date).forEach(b=>{const k=b.date+'|'+b.name;(groups[k]??=[]).push(b)});
   const lines=Object.keys(groups).sort().map(k=>{const [d,n]=k.split('|');const l=groups[k].sort((a,b)=>a.grade-b.grade);
@@ -314,14 +323,28 @@ function dot(s){$('dot').className='dot '+(s||'')}
 function busyUI(){return !!drag||!$('editor').hidden}
 async function api(body){const r=body?await fetch(API_URL,{method:'POST',body:JSON.stringify(body)}):await fetch(API_URL+'?t='+Date.now());
   if(!r.ok)throw new Error('http '+r.status);const j=await r.json();if(!j.ok)throw new Error(j.error||'api');return j}
-function adopt(j,keepLocal){const server=j.blocks.map(b=>({...b,grade:+b.grade,date:b.date||null}));
+const LOCK_ID='__lock__';let LOCKED=false;
+function ingest(j){const all=j.blocks.map(b=>({...b,grade:+b.grade,date:b.date||null}));const lk=all.find(b=>b.id===LOCK_ID);
+  LOCKED=!!lk;paintLock(lk);return all.filter(b=>b.id!==LOCK_ID)}
+function paintLock(lk){document.body.classList.toggle('locked',LOCKED);const b=$('lock');b.textContent=LOCKED?'잠금 해제':'일정 잠금';b.classList.toggle('on',LOCKED);
+  b.title=LOCKED?'누르면 잠금이 풀려 다시 고칠 수 있습니다':'누르면 모든 선생님 화면에서 일정 변경이 막힙니다';$('lockbar').hidden=!LOCKED;
+  $('lockinfo').textContent=LOCKED&&lk&&lk.place?`(잠근 시각 ${lk.place})`:'';if(LOCKED)$('editor').hidden=true}
+async function toggleLock(){if(!API_URL||!synced){setStatus('시트에 연결된 뒤에 잠글 수 있습니다',true);return}
+  if(!LOCKED&&(dirty||inflight)){setStatus('저장 중인 변경이 있습니다. 저장된 뒤 다시 눌러 주세요',true);return}
+  if(LOCKED&&!confirm('일정 잠금을 해제할까요? 해제하면 누구나 다시 고칠 수 있습니다.'))return;
+  const btn=$('lock');btn.disabled=true;dot('busy');setStatus(LOCKED?'잠금 해제 중…':'잠그는 중…');
+  try{const op=LOCKED?{op:'del',id:LOCK_ID}:{op:'put',block:{id:LOCK_ID,name:'일정 잠금',type:'etc',grade:0,date:null,period:'',place:new Date().toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}};
+    const j=await api({ops:[op]});history=[];$('undo').disabled=true;adopt(j,false);dot('ok');setStatus(LOCKED?'일정을 잠갔습니다':'잠금을 해제했습니다')}
+  catch(e){dot('err');setStatus('잠금 상태를 바꾸지 못했습니다. 다시 눌러 주세요',true)}finally{btn.disabled=false}}
+$('lock').onclick=toggleLock;
+function adopt(j,keepLocal){const server=ingest(j);
   const local=keepLocal?diff(synced||server,state.blocks):[];synced=server;rev=j.rev;state={blocks:apply(server,local)};
   dirty=local.length>0;$('save').disabled=!dirty;lastOk=Date.now();render();return local.length}
 function schedulePush(){if(!API_URL){saveLocal();return}clearTimeout(pushTimer);pushTimer=setTimeout(push,900)}
 async function push(){if(!API_URL||!synced)return;if(inflight){schedulePush();return}
   const sent=clean(state.blocks);const ops=diff(synced,sent);if(!ops.length){dirty=false;$('save').disabled=true;setStatus('저장됨');dot('ok');return}
   inflight=true;dot('busy');setStatus('저장 중…');
-  try{const j=await api({ops});const server=j.blocks.map(b=>({...b,grade:+b.grade,date:b.date||null}));
+  try{const j=await api({ops});const server=ingest(j);
     const during=diff(sent,clean(state.blocks));synced=server;rev=j.rev;state={blocks:apply(server,during)};render();
     if(during.length){schedulePush()}else{dirty=false;$('save').disabled=true;setStatus('저장됨 · '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}));dot('ok')}}
   catch(e){dot('err');setStatus('저장하지 못했습니다. [저장]을 다시 눌러 주세요',true);$('save').disabled=false}

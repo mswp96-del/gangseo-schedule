@@ -349,7 +349,7 @@ app.addEventListener('submit',e=>{
 });
 
 /* ── 일정 불러오기: 시트 → 실패하면 마지막으로 받은 일정 → 그것도 없으면 페이지에 담긴 일정 ── */
-const norm=l=>l.map(b=>({...b,grade:+b.grade,date:b.date||null}));
+const norm=l=>l.filter(b=>b&&b.id!=='__lock__').map(b=>({...b,grade:+b.grade,date:b.date||null}));
 const hm=t=>new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
 function boot(){
   let c=null;try{c=JSON.parse(localStorage.getItem(LSB))}catch(_){}
