@@ -214,8 +214,19 @@ const T={
 const KIND={doc:'서류',call:'전화',sign:'안내판',room:'장소',note:'안내',my:'추가',day:'당일',after:'사후'};
 const KORD=Object.keys(KIND);
 const OFFS=[[-5,'일주일 전'],[-1,'전날'],[0,'당일'],[1,'다음 날']];
+/* 행사와 따로 챙길 내 할 일: [id, 날짜(없으면 null), 할 일, 덧붙임] */
+const MINE=[
+ ['m1','2026-12-21','과학실 환경개선 협의회 참석','08:30'],
+ ['m2','2026-12-21','과학실 공사 원본 공문 5개를 새 「과학실 환경개선공사」 폴더로 옮기기','드라이브'],
+ ['m3','2026-12-21','찾아가는 동행 결과보고서 한글로 열어 확인하고 제출',''],
+ ['m4','2026-12-21','K-water 내부결재 올리기',''],
+ ['m5','2026-12-24','2학기 성적평가안 출력물 제출',''],
+ ['m6','2026-12-30','AI 진로캠프 새 견적 받기','12/31 캠프 전까지'],
+ ['m7',null,'축제 전시 팜플렛 폼보드용 복사','과학실3 PC가 켜지면']
+];
+const MINEP={name:'내 할 일',type:'etc',date:null,slots:[],places:[],place:'',phone:'',contact:null,i:-1,mine:1};
 
-let blocks=[],progs=[],tasks=[],live=null,stamp='';
+let blocks=[],progs=[],tasks=[],mineLater=[],live=null,stamp='';
 function build(){
   progs=programs(blocks);tasks=[];
   const byName={};progs.forEach(p=>{if(p.date)(byName[p.name]=byName[p.name]||[]).push(p.date)});
@@ -236,6 +247,8 @@ function build(){
     });
     tasks.push(...p.tasks);
   });
+  mineLater=[];
+  MINE.forEach(([id,due,t,d])=>{const x={k:id,kind:'my',off:0,t,d,key:'mine|'+id,due,p:MINEP};if(due)tasks.push(x);else mineLater.push(x)});
   tasks.sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:a.p.date<b.p.date?-1:a.p.date>b.p.date?1:a.p.i-b.p.i||KORD.indexOf(a.kind)-KORD.indexOf(b.kind));
 }
 
@@ -244,6 +257,7 @@ const ui={tab:'date',show:'todo',kind:'all'};
 const app=document.getElementById('app');
 const isDone=t=>!!st.done[t.key];const fresh=new Set();
 function progHead(p,today,withDate){
+  if(p.mine)return `<div class="gh"><span class="pn etc">${esc(p.name)}</span></div>`;
   const rel=p.date?(p.date===today?'오늘 행사':gap(p.date,today)===1?'내일 행사':'행사 '+short(p.date)):'날짜 미정';
   return `<div class="gh"><span class="pn ${p.type}">${esc(p.name)}</span>`+
     `<span class="meta">${withDate?`<b>${esc(rel)}</b> · `:''}${esc(p.slots.join(', '))}${p.place?' · '+esc(p.place):''}${p.series?' · '+p.series:''}`+
@@ -282,6 +296,7 @@ function viewDate(today){
   }else{
     h+=keys.length?keys.map(k=>dayCard(k,byDue[k],today,k===today?'today':(k<today&&byDue[k].some(t=>!isDone(t))?'late':''))).join(''):`<div class="empty">해당하는 항목이 없습니다.</div>`;
   }
+  if(mineLater.length&&(ui.kind==='all'||ui.kind==='my')){const dn=mineLater.filter(isDone).length;h+=`<div class="sec">날짜 미정 할 일</div><section class="dcard ${dn===mineLater.length?'alldone':''}"><h2>날짜 미정<span class="cnt">${dn}/${mineLater.length} 완료</span></h2><div class="grp">${progHead(MINEP,today)}<ul class="tk">${mineLater.map(t=>row(t)).join('')}</ul></div></section>`}
   const und=progs.filter(p=>!p.date);
   if(und.length&&ui.kind==='all')h+=`<div class="sec">날짜 미정 프로그램 ${und.length}개</div><div class="empty" style="text-align:left">${und.map(p=>`<span class="pn ${p.type}" style="display:inline-block;margin:2px 4px 2px 0">${esc(p.name)}</span>`).join('')}<br><span style="font-size:13px">일정판에서 날짜를 정하면 체크 항목이 자동으로 생깁니다.</span></div>`;
   return h;
